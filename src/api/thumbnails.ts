@@ -1,40 +1,50 @@
 import { getBearerToken, validateJWT } from "../auth";
 import { respondWithJSON } from "./json";
-import { getVideo } from "../db/videos";
+import { getVideo, updateVideo } from "../db/videos";
 import type { ApiConfig } from "../config";
-import type { BunRequest } from "bun";
-import { BadRequestError, NotFoundError } from "./errors";
+import { pathToFileURL, type BunRequest } from "bun";
+import { BadRequestError, NotFoundError, UserForbiddenError } from "./errors";
+import { newDatabase } from "../db/db";
+import path from "node:path";
+import { bundlerModuleNameResolver } from "typescript";
 
-type Thumbnail = {
-  data: ArrayBuffer;
-  mediaType: string;
-};
+const MAX_UPLOAD_SIZE = 10 << 20; //equivalent to 10 * 1024 * 1024
+const PERMITTED_THUMBNAIL_TYPES = [
+  "image/jpeg",
+  "image/jpg",
+  "image/png"
+];
 
-const videoThumbnails: Map<string, Thumbnail> = new Map();
+// type Thumbnail = {
+//   data: ArrayBuffer;
+//   mediaType: string;
+// };
 
-export async function handlerGetThumbnail(cfg: ApiConfig, req: BunRequest) {
-  const { videoId } = req.params as { videoId?: string };
-  if (!videoId) {
-    throw new BadRequestError("Invalid video ID");
-  }
+// const videoThumbnails: Map<string, Thumbnail> = new Map();
 
-  const video = getVideo(cfg.db, videoId);
-  if (!video) {
-    throw new NotFoundError("Couldn't find video");
-  }
+// export async function handlerGetThumbnail(cfg: ApiConfig, req: BunRequest) {
+//   const { videoId } = req.params as { videoId?: string };
+//   if (!videoId) {
+//     throw new BadRequestError("Invalid video ID");
+//   }
 
-  const thumbnail = videoThumbnails.get(videoId);
-  if (!thumbnail) {
-    throw new NotFoundError("Thumbnail not found");
-  }
+//   const video = getVideo(cfg.db, videoId);
+//   if (!video) {
+//     throw new NotFoundError("Couldn't find video");
+//   }
 
-  return new Response(thumbnail.data, {
-    headers: {
-      "Content-Type": thumbnail.mediaType,
-      "Cache-Control": "no-store",
-    },
-  });
-}
+//   const thumbnail = videoThumbnails.get(videoId);
+//   if (!thumbnail) {
+//     throw new NotFoundError("Thumbnail not found");
+//   }
+
+//   return new Response(thumbnail.data, {
+//     headers: {
+//       "Content-Type": thumbnail.mediaType,
+//       "Cache-Control": "no-store",
+//     },
+//   });
+// }
 
 export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
   const { videoId } = req.params as { videoId?: string };
@@ -47,7 +57,36 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
 
   console.log("uploading thumbnail for video", videoId, "by user", userID);
 
-  // TODO: implement the upload here
+  const formData = await req.formData();
+  const file = formData.get("thumbnail");
+  
+  if (!(file instanceof File)) {
+    throw new BadRequestError("Thumbnail file missing");
+  }
 
-  return respondWithJSON(200, null);
+  if (!PERMITTED_THUMBNAIL_TYPES.includes(file.type)) {
+    throw new BadRequestError("Unsupported extension.");  
+  }
+  
+  if (file.size > MAX_UPLOAD_SIZE) {
+    throw new BadRequestError("File too large");  
+  }
+
+  const db = newDatabase("tubely.db");
+  const videoMetadata = getVideo(db, videoId);
+  if (videoMetadata?.userID != userID) {
+    throw new UserForbiddenError ("Not allowed to upload videos for other users.");
+  }
+
+  const fileArrayBuffer = await file.arrayBuffer();
+  const assetName = `${videoId}.${file.type.split('/')[1]}`
+  const assetPath = path.join(cfg.assetsRoot, assetName);
+
+  Bun.write(assetPath, fileArrayBuffer);
+
+  videoMetadata.thumbnailURL= `http://localhost:${cfg.port}/assets/${assetName}`;
+
+  updateVideo(db, videoMetadata);
+
+  return respondWithJSON(200, videoMetadata);
 }
