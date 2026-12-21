@@ -9,6 +9,7 @@ import { getVideo, updateVideo } from "../db/videos";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import type { S3File } from "bun";
+import { getVideoAspectRation } from "../videoUtils";
 
 const MAX_UPLOAD_SIZE = 1 << 30; //equivalent to 1GB
 const PERMITTED_VIDEO_TYPES = [
@@ -52,7 +53,8 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
     const assetName = `${randomBytes(32).toString("base64url")}.${file.type.split('/')[1]}`
     const assetPath = path.join(cfg.tempRoot, assetName);
   
-    Bun.write(assetPath, fileArrayBuffer); REFACTOR - SAVE FILE LOCALLY, OPEN IT, UPLOAD TO S3, DELETE LOCAL FILE
+    await Bun.write(assetPath, fileArrayBuffer); 
+    // REFACTOR - SAVE FILE LOCALLY, OPEN IT, UPLOAD TO S3, DELETE LOCAL FILE
 
     /*
 import { randomUUID } from "crypto";
@@ -99,12 +101,16 @@ return respondWithJSON(200, video);
 
     // const localFileBuffer = await Bun.file(assetPath).arrayBuffer();
 
-    const s3file: S3File = cfg.s3Client.file(assetName, {type: file.type});
+    const prefix = await getVideoAspectRation(assetPath);
+    const objectKey = `${prefix}/${assetName}`;
+    const s3file: S3File = cfg.s3Client.file(objectKey, {type: file.type});
     // await s3file.write(localFileBuffer);
-    await s3file.write(fileArrayBuffer);
+    await s3file.write(Bun.file(assetPath));
+
+    await Bun.file(assetPath).delete();
 
     // videoMetadata.videoURL= `http://localhost:${cfg.port}/assets/${assetName}`;
-    videoMetadata.videoURL= `https://${cfg.s3Bucket}.s3.${cfg.s3Region}.amazonaws.com/${assetName}`;
+    videoMetadata.videoURL= `https://${cfg.s3Bucket}.s3.${cfg.s3Region}.amazonaws.com/${objectKey}`;
   
     updateVideo(db, videoMetadata);
   
