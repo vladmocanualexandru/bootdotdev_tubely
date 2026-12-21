@@ -6,6 +6,7 @@ import { pathToFileURL, type BunRequest } from "bun";
 import { BadRequestError, NotFoundError, UserForbiddenError } from "./errors";
 import { newDatabase } from "../db/db";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { bundlerModuleNameResolver } from "typescript";
 
 const MAX_UPLOAD_SIZE = 10 << 20; //equivalent to 10 * 1024 * 1024
@@ -75,11 +76,12 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
   const db = newDatabase("tubely.db");
   const videoMetadata = getVideo(db, videoId);
   if (videoMetadata?.userID != userID) {
-    throw new UserForbiddenError ("Not allowed to upload videos for other users.");
+    throw new UserForbiddenError ("Not allowed to upload thumbnails for other users.");
   }
 
   const fileArrayBuffer = await file.arrayBuffer();
-  const assetName = `${videoId}.${file.type.split('/')[1]}`
+  // const assetName = `${videoId}.${file.type.split('/')[1]}`
+  const assetName = `${randomBytes(32).toString("base64url")}.${file.type.split('/')[1]}`
   const assetPath = path.join(cfg.assetsRoot, assetName);
 
   Bun.write(assetPath, fileArrayBuffer);
