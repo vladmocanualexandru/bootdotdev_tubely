@@ -1,3 +1,7 @@
+// import { generatePresignedURL } from "./auth";
+import type { ApiConfig } from "./config";
+import type { Video } from "./db/videos";
+
 export async function getVideoAspectRation(filePath:string) : Promise<string>{
     
     const proc = Bun.spawn(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", filePath])
@@ -38,3 +42,11 @@ export async function processVideoForFastStart(filePath:string) : Promise<string
     return newPath;
 
 }
+
+// export function dbVideoToSignedVideo(cfg: ApiConfig, video: Video) {
+//     if (video.videoURL) {
+//         video.videoURL = generatePresignedURL(cfg, video.videoURL, 3600);
+//     }
+
+//     return video;
+// }

@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
 import type { JwtPayload } from "jsonwebtoken";
 import { UserNotAuthenticatedError } from "./api/errors";
+import type { ApiConfig } from "./config";
 
 export const ACCESS_TOKEN_ISSUER = "tubely-access";
 
@@ -70,3 +71,7 @@ export function makeRefreshToken(): string {
   const buf = randomBytes(32);
   return buf.toString("hex");
 }
+
+// export function generatePresignedURL(cfg:ApiConfig, key: string, expireTime: number) : string {
+//   return cfg.s3Client.presign(key, {expiresIn: expireTime});
+// }

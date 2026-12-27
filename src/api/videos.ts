@@ -66,7 +66,9 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
     await Bun.file(assetPath).delete();
     await Bun.file(fastStartVideo).delete();
 
-    videoMetadata.videoURL= `https://${cfg.s3Bucket}.s3.${cfg.s3Region}.amazonaws.com/${objectKey}`;
+    // videoMetadata.videoURL= `https://${cfg.s3Bucket}.s3.${cfg.s3Region}.amazonaws.com/${objectKey}`;
+    // videoMetadata.videoURL= `${objectKey}`;
+    videoMetadata.videoURL= `https://${cfg.s3CfDistribution}/${objectKey}`;
   
     updateVideo(db, videoMetadata);
   
